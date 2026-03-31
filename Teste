@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Controle Financeiro PRO</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+<style>
+body {
+    font-family: 'Segoe UI';
+    margin: 0;
+    background: linear-gradient(180deg,#020617,#0f172a);
+    color: white;
+}
+
+/* CENTRALIZA */
+body, html {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+/* LOGIN */
+#login {
+    width: 100%;
+    max-width: 400px;
+    padding: 20px;
+    margin-top: 15vh;
+    text-align: center;
+}
+
+/* INPUTS */
+input {
+    width: 100%;
+    padding: 14px;
+    border-radius: 12px;
+    border: none;
+    margin-top: 10px;
+    font-size: 16px;
+}
+
+/* APP */
+#app {
+    display: none;
+    width: 100%;
+    max-width: 500px;
+    padding: 15px;
+}
+
+/* TÍTULO */
+h1 {
+    text-align: center;
+    color: #00f5ff;
+    font-size: 24px;
+}
+
+/* CARD */
+.box {
+    background: rgba(30,41,59,0.9);
+    padding: 15px;
+    border-radius: 20px;
+    width: 100%;
+}
+
+/* LINHA */
+.linha {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+/* CAMPOS */
+.nome { flex: 2; }
+.valor { flex: 1; text-align: center; }
+
+/* BOTÕES */
+button {
+    width: 100%;
+    padding: 14px;
+    border-radius: 12px;
+    border: none;
+    font-size: 16px;
+    margin-top: 10px;
+}
+
+.add {
+    background: #00f5ff;
+    font-weight: bold;
+}
+
+.excluir {
+    width: auto;
+    padding: 10px;
+    background: red;
+    color: white;
+}
+
+/* TOTAL */
+.total {
+    font-size: 30px;
+    color: #00ff88;
+    text-align: center;
+    margin-top: 15px;
+}
+
+/* AÇÕES */
+.botoes {
+    display: flex;
+    gap: 10px;
+}
+
+.botoes button {
+    flex: 1;
+}
+
+/* GRÁFICO */
+canvas {
+    width: 100% !important;
+    margin-top: 20px;
+}
+
+/* MOBILE */
+@media (max-width: 350px) {
+    .linha {
+        flex-direction: column;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<!-- LOGIN -->
+<div id="login">
+    <h2>🔐 Login</h2>
+    <input id="usuario" placeholder="Digite seu usuário">
+    <button onclick="entrar()">Entrar</button>
+</div>
+
+<!-- APP -->
+<div id="app">
+<h1>💻 Controle Financeiro PRO</h1>
+
+<div class="box">
+    <div id="lista"></div>
+    <button class="add" onclick="adicionarLinha()">+ Adicionar</button>
+</div>
+
+<div id="total" class="total">Total: R$ 0,00</div>
+
+<div class="botoes">
+    <button onclick="limparTudo()">🗑 Limpar</button>
+    <button onclick="exportarPDF()">📄 PDF</button>
+</div>
+
+<canvas id="grafico"></canvas>
+</div>
+
+<script>
+let chart;
+let usuarioAtual = "";
+
+// LOGIN
+function entrar() {
+    let user = document.getElementById("usuario").value.trim();
+    if (!user) return alert("Digite um usuário");
+
+    usuarioAtual = user;
+    document.getElementById("login").style.display = "none";
+    document.getElementById("app").style.display = "block";
+
+    carregar();
+    calcularTotal();
+}
+
+// ADICIONAR
+function adicionarLinha(nome="",valor="") {
+    let div = document.createElement("div");
+    div.className = "linha";
+
+    div.innerHTML = `
+        <input class="nome" value="${nome}" placeholder="Serviço">
+        <input class="valor" type="number" value="${valor}">
+        <button class="excluir">❌</button>
+    `;
+
+    div.querySelector(".valor").addEventListener("input", calcularTotal);
+    div.querySelector(".nome").addEventListener("input", calcularTotal);
+    div.querySelector(".excluir").onclick = () => {
+        div.remove();
+        calcularTotal();
+    };
+
+    document.getElementById("lista").appendChild(div);
+}
+
+// TOTAL
+function calcularTotal() {
+    let total = 0;
+    let dados = [];
+
+    document.querySelectorAll(".linha").forEach(l => {
+        let nome = l.querySelector(".nome").value || "Serviço";
+        let valor = parseFloat(l.querySelector(".valor").value) || 0;
+
+        total += valor;
+        if (valor > 0) dados.push({nome, valor});
+    });
+
+    document.getElementById("total").innerText =
+        "Total: R$ " + total.toFixed(2);
+
+    localStorage.setItem(usuarioAtual, JSON.stringify(dados));
+    atualizarGrafico(dados);
+}
+
+// GRÁFICO
+function atualizarGrafico(dados) {
+    let labels = dados.map(d => d.nome);
+    let valores = dados.map(d => d.valor);
+
+    if (chart) chart.destroy();
+
+    chart = new Chart(document.getElementById("grafico"), {
+        type: "doughnut",
+        data: {
+            labels: labels,
+            datasets: [{ data: valores }]
+        }
+    });
+}
+
+// CARREGAR
+function carregar() {
+    let dados = JSON.parse(localStorage.getItem(usuarioAtual)) || [];
+
+    document.getElementById("lista").innerHTML = "";
+
+    if (dados.length === 0) {
+        adicionarLinha();
+    } else {
+        dados.forEach(d => adicionarLinha(d.nome, d.valor));
+    }
+}
+
+// LIMPAR
+function limparTudo() {
+    localStorage.removeItem(usuarioAtual);
+    location.reload();
+}
+
+// PDF
+function exportarPDF() {
+    let total = document.getElementById("total").innerText;
+
+    let itens = "";
+    document.querySelectorAll(".linha").forEach(l => {
+        let n = l.querySelector(".nome").value;
+        let v = l.querySelector(".valor").value;
+
+        if (v > 0) {
+            itens += `
+                <div style="display:flex;justify-content:space-between;padding:10px;border-bottom:1px solid #1e293b;">
+                    <span>${n}</span>
+                    <span>R$ ${parseFloat(v).toFixed(2)}</span>
+                </div>`;
+        }
+    });
+
+    let data = new Date().toLocaleString();
+
+    let html = `
+    <div style="
+        width:100%;
+        height:100vh;
+        padding:40px;
+        box-sizing:border-box;
+        font-family:Arial;
+        background:linear-gradient(180deg,#020617,#0f172a);
+        color:#e2e8f0;
+        display:flex;
+        flex-direction:column;
+        justify-content:space-between;
+    ">
+        <div>
+            <h1 style="text-align:center;color:#00f5ff;">💻 RELATÓRIO DIGITAL</h1>
+            <p style="text-align:center;color:#94a3b8;">Controle Financeiro</p>
+            <div style="margin-top:20px;">
+                ${itens || "<p style='text-align:center;'>Nenhum dado</p>"}
+            </div>
+        </div>
+
+        <div>
+            <h2 style="text-align:right;color:#00ff88;">${total}</h2>
+            <p style="text-align:center;font-size:12px;color:#64748b;">
+                Gerado em: ${data}
+            </p>
+        </div>
+    </div>`;
+
+    html2pdf().set({
+        margin: 0,
+        filename: "relatorio_futurista.pdf",
+        html2canvas: { scale: 2 },
+        jsPDF: { unit: "mm", format: "a4" }
+    }).from(html).save();
+}
+</script>
+
+</body>
+</html>
